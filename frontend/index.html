@@ -300,6 +300,95 @@
     }
 
     /* ── HTMX response hooks & content distribution ── */
+    function distributeFlakeInfo() {
+      const flakeInfo = document.getElementById('flake-info');
+      if (!flakeInfo) return;
+
+      // 1. Distribute metadata
+      const meta = flakeInfo.querySelector('.flake-metadata');
+      const metaDest = document.getElementById('overview-meta-dest');
+      if (meta && metaDest) {
+        metaDest.innerHTML = '';
+        metaDest.appendChild(meta);
+        
+        // Populate metrics values
+        const pathEl = meta.querySelector('code');
+        if (pathEl && document.getElementById('metric-flake-path')) {
+          document.getElementById('metric-flake-path').textContent = pathEl.textContent;
+        }
+        
+        // Smarter commit/revision parsing by searching for dt elements
+        const dls = meta.querySelectorAll('.meta-dl dt');
+        let commitsVal = '—';
+        dls.forEach(dt => {
+          if (dt.textContent.includes('Commits') || dt.textContent.includes('Revision')) {
+            const dd = dt.nextElementSibling;
+            if (dd && dd.tagName === 'DD') {
+              commitsVal = dd.textContent.trim();
+            }
+          }
+        });
+        if (document.getElementById('metric-flake-commits')) {
+          document.getElementById('metric-flake-commits').textContent = commitsVal;
+        }
+        
+        const inputs = meta.querySelectorAll('.input-pill');
+        if (document.getElementById('metric-flake-inputs') && inputs.length > 0) {
+          document.getElementById('metric-flake-inputs').textContent = inputs.length + ' inputs';
+        }
+      } else if (metaDest) {
+        const errorEl = flakeInfo.querySelector('.error');
+        if (errorEl) {
+          metaDest.innerHTML = `<span class="text-danger">${errorEl.innerHTML}</span>`;
+        }
+      }
+      
+      // 2. Distribute outputs
+      const outputs = flakeInfo.querySelector('.flake-outputs');
+      const outputsDest = document.getElementById('overview-outputs-dest');
+      if (outputs && outputsDest) {
+        outputsDest.innerHTML = '';
+        outputsDest.appendChild(outputs);
+      } else if (outputsDest) {
+        const errorEl = flakeInfo.querySelector('.error');
+        if (errorEl) {
+          outputsDest.innerHTML = '<span class="text-danger">Error loading outputs.</span>';
+        } else {
+          outputsDest.innerHTML = '<span class="text-muted">No outputs declared in flake.</span>';
+        }
+      }
+      
+      // 3. Distribute configs details
+      const configsDest = document.getElementById('configs-detail-dest');
+      if (configsDest) {
+        configsDest.innerHTML = '';
+        
+        const nixosConfigs = flakeInfo.querySelector('.flake-nixos-configs');
+        if (nixosConfigs) {
+          configsDest.appendChild(nixosConfigs);
+        }
+        
+        const homeConfigs = flakeInfo.querySelector('.flake-home-configs');
+        if (homeConfigs) {
+          configsDest.appendChild(homeConfigs);
+        }
+        
+        const darwinConfigs = flakeInfo.querySelector('.flake-darwin-configs');
+        if (darwinConfigs) {
+          configsDest.appendChild(darwinConfigs);
+        }
+        
+        if (!nixosConfigs && !homeConfigs && !darwinConfigs) {
+          const errorEl = flakeInfo.querySelector('.error');
+          if (errorEl) {
+            configsDest.innerHTML = '<span class="text-danger">Error loading configurations.</span>';
+          } else {
+            configsDest.innerHTML = '<span class="text-muted">No configurations declared in flake.</span>';
+          }
+        }
+      }
+    }
+
     document.body.addEventListener('htmx:afterSwap', function(e) {
       if (e.detail.target.id === 'services-tbody') {
         filterRows();
@@ -308,69 +397,18 @@
       }
       
       if (e.detail.target.id === 'flake-info') {
-        const flakeInfo = document.getElementById('flake-info');
-        
-        // 1. Distribute metadata
-        const meta = flakeInfo.querySelector('.flake-metadata');
-        const metaDest = document.getElementById('overview-meta-dest');
-        if (meta && metaDest) {
-          metaDest.innerHTML = '';
-          metaDest.appendChild(meta);
-          
-          // Populate metrics values
-          const pathEl = meta.querySelector('code');
-          if (pathEl && document.getElementById('metric-flake-path')) {
-            document.getElementById('metric-flake-path').textContent = pathEl.textContent;
-          }
-          
-          const dls = meta.querySelectorAll('.meta-dl dd');
-          const commitsVal = dls.length > 2 ? dls[2].textContent : '—';
-          if (document.getElementById('metric-flake-commits')) {
-            document.getElementById('metric-flake-commits').textContent = commitsVal;
-          }
-          
-          const inputs = meta.querySelectorAll('.input-pill');
-          if (document.getElementById('metric-flake-inputs') && inputs.length > 0) {
-            document.getElementById('metric-flake-inputs').textContent = inputs.length + ' inputs';
-          }
-        }
-        
-        // 2. Distribute outputs
-        const outputs = flakeInfo.querySelector('.flake-outputs');
-        const outputsDest = document.getElementById('overview-outputs-dest');
-        if (outputs && outputsDest) {
-          outputsDest.innerHTML = '';
-          outputsDest.appendChild(outputs);
-        } else if (outputsDest) {
-          outputsDest.innerHTML = '<span class="text-muted">No outputs declared in flake.</span>';
-        }
-        
-        // 3. Distribute configs details
-        const configsDest = document.getElementById('configs-detail-dest');
-        if (configsDest) {
-          configsDest.innerHTML = '';
-          
-          const nixosConfigs = flakeInfo.querySelector('.flake-nixos-configs');
-          if (nixosConfigs) {
-            configsDest.appendChild(nixosConfigs);
-          }
-          
-          const homeConfigs = flakeInfo.querySelector('.flake-home-configs');
-          if (homeConfigs) {
-            configsDest.appendChild(homeConfigs);
-          }
-          
-          const darwinConfigs = flakeInfo.querySelector('.flake-darwin-configs');
-          if (darwinConfigs) {
-            configsDest.appendChild(darwinConfigs);
-          }
-          
-          if (!nixosConfigs && !homeConfigs && !darwinConfigs) {
-            configsDest.innerHTML = '<span class="text-muted">No configurations declared in flake.</span>';
-          }
-        }
+        distributeFlakeInfo();
       }
     });
+
+    // Run distribution immediately if the content has already been swapped/loaded
+    // (Handles race conditions during initial fast load)
+    if (document.getElementById('flake-info') && (
+      document.getElementById('flake-info').querySelector('.flake-structured-data') || 
+      document.getElementById('flake-info').querySelector('.error')
+    )) {
+      distributeFlakeInfo();
+    }
 
     // Auto-refresh services every 5s, but pause while sidebar is open
     setInterval(function() {
