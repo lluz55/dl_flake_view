@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>nix_view Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/htmx.min.js"></script>
+</head>
+<body>
+  <div class="dashboard-container">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar-nav" id="sidebar-nav">
+      <div class="sidebar-brand">
+        <span class="logo-icon">&#10052;</span>
+        <span class="logo-text">nix_view</span>
+      </div>
+      <nav class="nav-menu">
+        <button class="nav-item active" onclick="switchDashboardTab('overview', this)">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">Overview</span>
+        </button>
+        <button class="nav-item" onclick="switchDashboardTab('services', this)">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Services</span>
+        </button>
+        <button class="nav-item" onclick="switchDashboardTab('configs', this)">
+          <span class="nav-icon">❄️</span>
+          <span class="nav-label">Config Details</span>
+        </button>
+        <button class="nav-item" onclick="switchDashboardTab('packages', this)">
+          <span class="nav-icon">📦</span>
+          <span class="nav-label">Packages</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="host-badge">
+          <span class="dot pulse"></span>
+          <span class="host-name" hx-get="/api/host" hx-trigger="load" hx-swap="innerHTML">…</span>
+        </div>
+        <a href="?theme=clean" class="theme-switch-link">Alternar visual</a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-layout">
+      <!-- Top Bar Header -->
+      <header class="dashboard-header">
+        <div class="header-left">
+          <button class="menu-toggle" onclick="toggleSidebarMenu()">☰</button>
+          <h2 id="current-tab-title">Overview</h2>
+        </div>
+        <div class="header-right">
+          <div class="live-stats"
+                hx-get="/api/stats/html"
+                hx-trigger="load, every 10s"
+                hx-swap="innerHTML">
+            <span class="loading">…</span>
+          </div>
+          <span class="update-ts" id="last-updated"></span>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Pane -->
+      <main class="content-pane">
+        
+        <!-- Tab 1: Overview Pane -->
+        <div id="tab-overview" class="tab-pane active">
+          <div class="metrics-grid">
+            <div class="metric-card gradient-blue">
+              <div class="metric-header">
+                <span class="metric-title">Flake Path</span>
+                <span class="metric-icon">❄️</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value text-small" id="metric-flake-path">…</span>
+              </div>
+            </div>
+            <div class="metric-card gradient-green">
+              <div class="metric-header">
+                <span class="metric-title">Commits & History</span>
+                <span class="metric-icon">📜</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="metric-flake-commits">—</span>
+              </div>
+            </div>
+            <div class="metric-card gradient-purple">
+              <div class="metric-header">
+                <span class="metric-title">Inputs Count</span>
+                <span class="metric-icon">🔌</span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="metric-flake-inputs">—</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="overview-grid">
+            <div class="card flex-1">
+              <h2>Flake Metadata</h2>
+              <div id="overview-meta-dest">
+                <p class="loading">Loading metadata from flake info…</p>
+              </div>
+            </div>
+            
+            <div class="card flex-1">
+              <h2>Flake Outputs</h2>
+              <div id="overview-outputs-dest">
+                <p class="loading">Loading outputs from flake info…</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Services Pane -->
+        <div id="tab-services" class="tab-pane">
+          <div class="card">
+            <h2>System Services</h2>
+            <div class="toolbar">
+              <input
+                type="search"
+                id="svc-search"
+                placeholder="Filter services by name…"
+                oninput="filterRows()"
+                autocomplete="off">
+              <div class="state-filters">
+                <label><input type="radio" name="state" value="" checked onchange="reloadServices()"> All</label>
+                <label><input type="radio" name="state" value="active" onchange="reloadServices()">
+                  <span class="badge badge-active">● active</span></label>
+                <label><input type="radio" name="state" value="failed" onchange="reloadServices()">
+                  <span class="badge badge-failed">✗ failed</span></label>
+                <label><input type="radio" name="state" value="inactive" onchange="reloadServices()">
+                  <span class="badge badge-inactive">○ inactive</span></label>
+              </div>
+              <label class="filter">
+                <input type="checkbox" id="show-inactive" name="inactive" onchange="reloadServices()">
+                show inactive
+              </label>
+            </div>
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>State</th>
+                    <th>Sub-state</th>
+                    <th>Description</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="services-tbody"
+                       hx-get="/api/services/html"
+                       hx-trigger="load"
+                       hx-swap="innerHTML">
+                  <tr><td colspan="5" class="loading">Loading…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Config Details Pane -->
+        <div id="tab-configs" class="tab-pane">
+          <div class="card">
+            <h2>NixOS & Home Configurations</h2>
+            <div id="configs-detail-dest">
+              <p class="loading">Loading configuration data from flake info…</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Packages Pane -->
+        <div id="tab-packages" class="tab-pane">
+          <div class="card">
+            <h2>Installed Packages Registry</h2>
+            <div id="installed-wrap"
+                 hx-get="/api/installed/html"
+                 hx-trigger="load"
+                 hx-swap="innerHTML">
+              <p class="loading">Loading packages…</p>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Detail view slide-out sidebars -->
+  <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="closeSidebar()"></div>
+  <div id="sidebar" class="sidebar">
+    <div class="sidebar-header">
+      <h3 id="sidebar-title">Service Details</h3>
+      <button class="close-btn" onclick="closeSidebar()">&times;</button>
+    </div>
+    <div id="sidebar-content" class="sidebar-content">
+      <p class="text-muted">Select a service to view details.</p>
+    </div>
+  </div>
+
+  <!-- Hidden Flake Info Source -->
+  <div id="flake-info" style="display:none"
+       hx-get="/api/flake/html"
+       hx-trigger="load"
+       hx-swap="innerHTML">
+  </div>
+
+  <script>
+    /* ── navigation tab switching ── */
+    function switchDashboardTab(tabId, btn) {
+      document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+      btn.classList.add('active');
+      
+      document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+      const activePane = document.getElementById('tab-' + tabId);
+      if (activePane) activePane.classList.add('active');
+      
+      document.getElementById('current-tab-title').textContent = btn.querySelector('.nav-label').textContent;
+      
+      if (window.innerWidth <= 992) {
+        document.getElementById('sidebar-nav').classList.remove('open');
+      }
+    }
+
+    function toggleSidebarMenu() {
+      const sidebar = document.getElementById('sidebar-nav');
+      if (sidebar) sidebar.classList.toggle('open');
+    }
+
+    /* ── services list live search and updates ── */
+    function getStateFilter() {
+      const checked = document.querySelector('input[name="state"]:checked');
+      return checked ? checked.value : '';
+    }
+
+    function reloadServices() {
+      const inactive = document.getElementById('show-inactive').checked;
+      const state = getStateFilter();
+      let url = '/api/services/html?';
+      if (inactive) url += 'inactive=1&';
+      if (state) url += 'state=' + encodeURIComponent(state) + '&';
+      htmx.ajax('GET', url, { target: document.getElementById('services-tbody'), swap: 'innerHTML' });
+    }
+
+    function filterRows() {
+      const q = document.getElementById('svc-search').value.toLowerCase();
+      document.querySelectorAll('#services-tbody tr.svc-row').forEach(row => {
+        const name = row.dataset.name || '';
+        row.style.display = name.includes(q) ? '' : 'none';
+      });
+    }
+
+    /* ── sidebar triggers ── */
+    function openSidebar(title) {
+      document.getElementById('sidebar-title').textContent = title;
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+    }
+
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebar-backdrop').classList.remove('open');
+      document.getElementById('sidebar-content').innerHTML = '<p class="text-muted">Select a service to view details.</p>';
+    }
+
+    /* ── config details sidebar expansion ── */
+    function openConfigListSidebar(configName, typeId, label) {
+      const hiddenDiv = document.getElementById('list-' + configName + '-' + typeId);
+      if (!hiddenDiv) return;
+      
+      const title = configName + " — " + label;
+      const contentHtml = `
+        <div class="sidebar-list-filter">
+          <input type="search" placeholder="Filter list..." oninput="filterSidebarList(this)" autocomplete="off">
+        </div>
+        <div class="sidebar-list-pills">
+          ${hiddenDiv.innerHTML}
+        </div>
+      `;
+      
+      document.getElementById('sidebar-title').textContent = title;
+      document.getElementById('sidebar-content').innerHTML = contentHtml;
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+      
+      setTimeout(() => {
+        const input = document.querySelector('.sidebar-list-filter input');
+        if (input) input.focus();
+      }, 100);
+    }
+
+    function filterSidebarList(input) {
+      const q = input.value.toLowerCase();
+      const pills = document.querySelectorAll('.sidebar-list-pills .pkg-inline');
+      pills.forEach(pill => {
+        const text = pill.textContent.toLowerCase();
+        pill.style.display = text.includes(q) ? '' : 'none';
+      });
+    }
+
+    /* ── HTMX response hooks & content distribution ── */
+    document.body.addEventListener('htmx:afterSwap', function(e) {
+      if (e.detail.target.id === 'services-tbody') {
+        filterRows();
+        const el = document.getElementById('last-updated');
+        if (el) el.textContent = 'updated ' + new Date().toLocaleTimeString();
+      }
+      
+      if (e.detail.target.id === 'flake-info') {
+        const flakeInfo = document.getElementById('flake-info');
+        
+        // 1. Distribute metadata
+        const meta = flakeInfo.querySelector('.flake-metadata');
+        const metaDest = document.getElementById('overview-meta-dest');
+        if (meta && metaDest) {
+          metaDest.innerHTML = '';
+          metaDest.appendChild(meta);
+          
+          // Populate metrics values
+          const pathEl = meta.querySelector('code');
+          if (pathEl && document.getElementById('metric-flake-path')) {
+            document.getElementById('metric-flake-path').textContent = pathEl.textContent;
+          }
+          
+          const dls = meta.querySelectorAll('.meta-dl dd');
+          const commitsVal = dls.length > 2 ? dls[2].textContent : '—';
+          if (document.getElementById('metric-flake-commits')) {
+            document.getElementById('metric-flake-commits').textContent = commitsVal;
+          }
+          
+          const inputs = meta.querySelectorAll('.input-pill');
+          if (document.getElementById('metric-flake-inputs') && inputs.length > 0) {
+            document.getElementById('metric-flake-inputs').textContent = inputs.length + ' inputs';
+          }
+        }
+        
+        // 2. Distribute outputs
+        const outputs = flakeInfo.querySelector('.flake-outputs');
+        const outputsDest = document.getElementById('overview-outputs-dest');
+        if (outputs && outputsDest) {
+          outputsDest.innerHTML = '';
+          outputsDest.appendChild(outputs);
+        } else if (outputsDest) {
+          outputsDest.innerHTML = '<span class="text-muted">No outputs declared in flake.</span>';
+        }
+        
+        // 3. Distribute configs details
+        const configsDest = document.getElementById('configs-detail-dest');
+        if (configsDest) {
+          configsDest.innerHTML = '';
+          
+          const nixosConfigs = flakeInfo.querySelector('.flake-nixos-configs');
+          if (nixosConfigs) {
+            configsDest.appendChild(nixosConfigs);
+          }
+          
+          const homeConfigs = flakeInfo.querySelector('.flake-home-configs');
+          if (homeConfigs) {
+            configsDest.appendChild(homeConfigs);
+          }
+          
+          const darwinConfigs = flakeInfo.querySelector('.flake-darwin-configs');
+          if (darwinConfigs) {
+            configsDest.appendChild(darwinConfigs);
+          }
+          
+          if (!nixosConfigs && !homeConfigs && !darwinConfigs) {
+            configsDest.innerHTML = '<span class="text-muted">No configurations declared in flake.</span>';
+          }
+        }
+      }
+    });
+
+    // Auto-refresh services every 5s, but pause while sidebar is open
+    setInterval(function() {
+      const sidebar = document.getElementById('sidebar');
+      const anyOpen = sidebar && sidebar.classList.contains('open');
+      if (!anyOpen) reloadServices();
+    }, 5000);
+
+    /* ── flake outputs switcher ── */
+    function switchTab(id) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.hidden = true);
+      const btn = document.getElementById('tab-btn-' + id);
+      const panel = document.getElementById('tab-panel-' + id);
+      if (btn) btn.classList.add('active');
+      if (panel) panel.hidden = false;
+    }
+
+    /* ── configs switcher tab helpers ── */
+    function switchConfigTab(name) {
+      if (name === 'all') {
+        document.querySelectorAll('.config-panel').forEach(p => p.style.display = '');
+      } else {
+        document.querySelectorAll('.config-panel').forEach(p => p.style.display = 'none');
+        const activePanel = document.getElementById('cfg-panel-' + name);
+        if (activePanel) activePanel.style.display = '';
+      }
+      
+      document.querySelectorAll('.config-tab-bar .tab-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('cfg-tab-btn-' + name);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    function switchHomeTab(name) {
+      if (name === 'all') {
+        document.querySelectorAll('.home-panel').forEach(p => p.style.display = '');
+      } else {
+        document.querySelectorAll('.home-panel').forEach(p => p.style.display = 'none');
+        const activePanel = document.getElementById('home-panel-' + name);
+        if (activePanel) activePanel.style.display = '';
+      }
+      
+      document.querySelectorAll('.home-tab-bar .tab-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('home-tab-btn-' + name);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    /* ── installed packages filter ── */
+    function filterPkgs(input) {
+      const q = input.value.toLowerCase();
+      let shown = 0;
+      document.querySelectorAll('#pkg-grid .pkg-pill').forEach(pill => {
+        const match = (pill.dataset.name || '').includes(q);
+        pill.hidden = !match;
+        if (match) shown++;
+      });
+      const counter = document.getElementById('pkg-count');
+      if (counter) {
+        const total = document.querySelectorAll('#pkg-grid .pkg-pill').length;
+        counter.textContent = q ? shown + ' / ' + total + ' packages' : total + ' packages';
+      }
+    }
+  </script>
+</body>
+</html>

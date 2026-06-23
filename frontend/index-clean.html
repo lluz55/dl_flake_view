@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>nix_view Dashboard</title>
+  <link rel="stylesheet" href="/style-clean.css">
+  <script src="/htmx.min.js"></script>
+</head>
+<body>
+  <div class="dashboard-container">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar-nav" id="sidebar-nav">
+      <div class="sidebar-brand">
+        <span class="logo-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg></span>
+        <span class="logo-text">nix_view</span>
+      </div>
+      <nav class="nav-menu">
+        <button class="nav-item active" onclick="switchDashboardTab('overview', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span>
+          <span class="nav-label">Overview</span>
+        </button>
+        <button class="nav-item" onclick="switchDashboardTab('services', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+          <span class="nav-label">Services</span>
+        </button>
+        <button class="nav-item" onclick="switchDashboardTab('configs', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg></span>
+          <span class="nav-label">Config Details</span>
+        </button>
+        <button class="nav-item" onclick="switchDashboardTab('packages', this)">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+          <span class="nav-label">Packages</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="host-badge">
+          <span class="dot pulse"></span>
+          <span class="host-name" hx-get="/api/host" hx-trigger="load" hx-swap="innerHTML">…</span>
+        </div>
+        <a href="/" class="theme-switch-link">Alternar visual</a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-layout">
+      <!-- Top Bar Header -->
+      <header class="dashboard-header">
+        <div class="header-left">
+          <button class="menu-toggle" onclick="toggleSidebarMenu()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+          <h2 id="current-tab-title">Overview</h2>
+        </div>
+        <div class="header-right">
+          <div class="live-stats"
+                hx-get="/api/stats/html"
+                hx-trigger="load, every 10s"
+                hx-swap="innerHTML">
+            <span class="loading">…</span>
+          </div>
+          <span class="update-ts" id="last-updated"></span>
+          <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Pane -->
+      <main class="content-pane">
+
+        <!-- Tab 1: Overview Pane -->
+        <div id="tab-overview" class="tab-pane active">
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-title">Flake Path</span>
+                <span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg></span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value text-small" id="metric-flake-path">…</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-title">Commits & History</span>
+                <span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg></span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="metric-flake-commits">—</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-title">Inputs Count</span>
+                <span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg></span>
+              </div>
+              <div class="metric-body">
+                <span class="metric-value" id="metric-flake-inputs">—</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="overview-grid">
+            <div class="card flex-1">
+              <h2>Flake Metadata</h2>
+              <div id="overview-meta-dest">
+                <p class="loading">Loading metadata from flake info…</p>
+              </div>
+            </div>
+
+            <div class="card flex-1">
+              <h2>Flake Outputs</h2>
+              <div id="overview-outputs-dest">
+                <p class="loading">Loading outputs from flake info…</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Services Pane -->
+        <div id="tab-services" class="tab-pane">
+          <div class="card">
+            <h2>System Services</h2>
+            <div class="toolbar">
+              <input
+                type="search"
+                id="svc-search"
+                placeholder="Filter services by name…"
+                oninput="filterRows()"
+                autocomplete="off">
+              <div class="state-filters">
+                <label><input type="radio" name="state" value="" checked onchange="reloadServices()"> All</label>
+                <label><input type="radio" name="state" value="active" onchange="reloadServices()">
+                  <span class="badge badge-active">active</span></label>
+                <label><input type="radio" name="state" value="failed" onchange="reloadServices()">
+                  <span class="badge badge-failed">failed</span></label>
+                <label><input type="radio" name="state" value="inactive" onchange="reloadServices()">
+                  <span class="badge badge-inactive">inactive</span></label>
+              </div>
+              <label class="filter">
+                <input type="checkbox" id="show-inactive" name="inactive" onchange="reloadServices()">
+                show inactive
+              </label>
+            </div>
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>State</th>
+                    <th>Sub-state</th>
+                    <th>Description</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="services-tbody"
+                       hx-get="/api/services/html"
+                       hx-trigger="load"
+                       hx-swap="innerHTML">
+                  <tr><td colspan="5" class="loading">Loading…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Config Details Pane -->
+        <div id="tab-configs" class="tab-pane">
+          <div class="card">
+            <h2>NixOS & Home Configurations</h2>
+            <div id="configs-detail-dest">
+              <p class="loading">Loading configuration data from flake info…</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Packages Pane -->
+        <div id="tab-packages" class="tab-pane">
+          <div class="card">
+            <h2>Installed Packages Registry</h2>
+            <div id="installed-wrap"
+                 hx-get="/api/installed/html"
+                 hx-trigger="load"
+                 hx-swap="innerHTML">
+              <p class="loading">Loading packages…</p>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Detail view slide-out sidebars -->
+  <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="closeSidebar()"></div>
+  <div id="sidebar" class="sidebar">
+    <div class="sidebar-header">
+      <h3 id="sidebar-title">Service Details</h3>
+      <button class="close-btn" onclick="closeSidebar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div id="sidebar-content" class="sidebar-content">
+      <p class="text-muted">Select a service to view details.</p>
+    </div>
+  </div>
+
+  <!-- Hidden Flake Info Source -->
+  <div id="flake-info" style="display:none"
+       hx-get="/api/flake/html"
+       hx-trigger="load"
+       hx-swap="innerHTML">
+  </div>
+
+  <script>
+    /* ── theme toggle ── */
+    (function() {
+      var stored = localStorage.getItem('nix_view_theme');
+      if (stored === 'dark' || stored === 'light') {
+        document.documentElement.setAttribute('data-theme', stored);
+      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+
+    function toggleTheme() {
+      var html = document.documentElement;
+      var current = html.getAttribute('data-theme');
+      var next = current === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      localStorage.setItem('nix_view_theme', next);
+    }
+
+    /* ── navigation tab switching ── */
+    function switchDashboardTab(tabId, btn) {
+      document.querySelectorAll('.nav-item').forEach(function(item) { item.classList.remove('active'); });
+      btn.classList.add('active');
+
+      document.querySelectorAll('.tab-pane').forEach(function(pane) { pane.classList.remove('active'); });
+      var activePane = document.getElementById('tab-' + tabId);
+      if (activePane) activePane.classList.add('active');
+
+      document.getElementById('current-tab-title').textContent = btn.querySelector('.nav-label').textContent;
+
+      if (window.innerWidth <= 992) {
+        document.getElementById('sidebar-nav').classList.remove('open');
+      }
+    }
+
+    function toggleSidebarMenu() {
+      var sidebar = document.getElementById('sidebar-nav');
+      if (sidebar) sidebar.classList.toggle('open');
+    }
+
+    /* ── services list live search and updates ── */
+    function getStateFilter() {
+      var checked = document.querySelector('input[name="state"]:checked');
+      return checked ? checked.value : '';
+    }
+
+    function reloadServices() {
+      var inactive = document.getElementById('show-inactive').checked;
+      var state = getStateFilter();
+      var url = '/api/services/html?';
+      if (inactive) url += 'inactive=1&';
+      if (state) url += 'state=' + encodeURIComponent(state) + '&';
+      htmx.ajax('GET', url, { target: document.getElementById('services-tbody'), swap: 'innerHTML' });
+    }
+
+    function filterRows() {
+      var q = document.getElementById('svc-search').value.toLowerCase();
+      document.querySelectorAll('#services-tbody tr.svc-row').forEach(function(row) {
+        var name = row.dataset.name || '';
+        row.style.display = name.includes(q) ? '' : 'none';
+      });
+    }
+
+    /* ── sidebar triggers ── */
+    function openSidebar(title) {
+      document.getElementById('sidebar-title').textContent = title;
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+    }
+
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebar-backdrop').classList.remove('open');
+      document.getElementById('sidebar-content').innerHTML = '<p class="text-muted">Select a service to view details.</p>';
+    }
+
+    /* ── config details sidebar expansion ── */
+    function openConfigListSidebar(configName, typeId, label) {
+      var hiddenDiv = document.getElementById('list-' + configName + '-' + typeId);
+      if (!hiddenDiv) return;
+
+      var title = configName + " \u2014 " + label;
+      var contentHtml = '<div class="sidebar-list-filter">' +
+        '<input type="search" placeholder="Filter list..." oninput="filterSidebarList(this)" autocomplete="off">' +
+        '</div><div class="sidebar-list-pills">' +
+        hiddenDiv.innerHTML + '</div>';
+
+      document.getElementById('sidebar-title').textContent = title;
+      document.getElementById('sidebar-content').innerHTML = contentHtml;
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+
+      setTimeout(function() {
+        var input = document.querySelector('.sidebar-list-filter input');
+        if (input) input.focus();
+      }, 100);
+    }
+
+    function filterSidebarList(input) {
+      var q = input.value.toLowerCase();
+      var pills = document.querySelectorAll('.sidebar-list-pills .pkg-inline');
+      pills.forEach(function(pill) {
+        var text = pill.textContent.toLowerCase();
+        pill.style.display = text.includes(q) ? '' : 'none';
+      });
+    }
+
+    /* ── HTMX response hooks & content distribution ── */
+    function distributeFlakeInfo() {
+      var flakeInfo = document.getElementById('flake-info');
+      if (!flakeInfo) return;
+
+      var meta = flakeInfo.querySelector('.flake-metadata');
+      var metaDest = document.getElementById('overview-meta-dest');
+      if (meta && metaDest) {
+        metaDest.innerHTML = '';
+        metaDest.appendChild(meta);
+
+        var pathEl = meta.querySelector('code');
+        if (pathEl && document.getElementById('metric-flake-path')) {
+          document.getElementById('metric-flake-path').textContent = pathEl.textContent;
+        }
+
+        var dls = meta.querySelectorAll('.meta-dl dt');
+        var commitsVal = '\u2014';
+        dls.forEach(function(dt) {
+          if (dt.textContent.includes('Commits') || dt.textContent.includes('Revision')) {
+            var dd = dt.nextElementSibling;
+            if (dd && dd.tagName === 'DD') {
+              commitsVal = dd.textContent.trim();
+            }
+          }
+        });
+        if (document.getElementById('metric-flake-commits')) {
+          document.getElementById('metric-flake-commits').textContent = commitsVal;
+        }
+
+        var inputs = meta.querySelectorAll('.input-pill');
+        if (document.getElementById('metric-flake-inputs') && inputs.length > 0) {
+          document.getElementById('metric-flake-inputs').textContent = inputs.length + ' inputs';
+        }
+      } else if (metaDest) {
+        var errorEl = flakeInfo.querySelector('.error');
+        if (errorEl) {
+          metaDest.innerHTML = '<span class="text-danger">' + errorEl.innerHTML + '</span>';
+        }
+      }
+
+      var outputs = flakeInfo.querySelector('.flake-outputs');
+      var outputsDest = document.getElementById('overview-outputs-dest');
+      if (outputs && outputsDest) {
+        outputsDest.innerHTML = '';
+        outputsDest.appendChild(outputs);
+      } else if (outputsDest) {
+        var errorEl2 = flakeInfo.querySelector('.error');
+        if (errorEl2) {
+          outputsDest.innerHTML = '<span class="text-danger">Error loading outputs.</span>';
+        } else {
+          outputsDest.innerHTML = '<span class="text-muted">No outputs declared in flake.</span>';
+        }
+      }
+
+      var configsDest = document.getElementById('configs-detail-dest');
+      if (configsDest) {
+        configsDest.innerHTML = '';
+
+        var nixosConfigs = flakeInfo.querySelector('.flake-nixos-configs');
+        if (nixosConfigs) configsDest.appendChild(nixosConfigs);
+
+        var homeConfigs = flakeInfo.querySelector('.flake-home-configs');
+        if (homeConfigs) configsDest.appendChild(homeConfigs);
+
+        var darwinConfigs = flakeInfo.querySelector('.flake-darwin-configs');
+        if (darwinConfigs) configsDest.appendChild(darwinConfigs);
+
+        if (!nixosConfigs && !homeConfigs && !darwinConfigs) {
+          var errorEl3 = flakeInfo.querySelector('.error');
+          if (errorEl3) {
+            configsDest.innerHTML = '<span class="text-danger">Error loading configurations.</span>';
+          } else {
+            configsDest.innerHTML = '<span class="text-muted">No configurations declared in flake.</span>';
+          }
+        }
+      }
+    }
+
+    document.body.addEventListener('htmx:afterSwap', function(e) {
+      if (e.detail.target.id === 'services-tbody') {
+        filterRows();
+        var el = document.getElementById('last-updated');
+        if (el) el.textContent = 'updated ' + new Date().toLocaleTimeString();
+      }
+
+      if (e.detail.target.id === 'flake-info') {
+        distributeFlakeInfo();
+      }
+    });
+
+    if (document.getElementById('flake-info') && (
+      document.getElementById('flake-info').querySelector('.flake-structured-data') ||
+      document.getElementById('flake-info').querySelector('.error')
+    )) {
+      distributeFlakeInfo();
+    }
+
+    setInterval(function() {
+      var sidebar = document.getElementById('sidebar');
+      var anyOpen = sidebar && sidebar.classList.contains('open');
+      if (!anyOpen) reloadServices();
+    }, 5000);
+
+    /* ── flake outputs switcher ── */
+    function switchTab(id) {
+      document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+      document.querySelectorAll('.tab-panel').forEach(function(p) { p.hidden = true; });
+      var btn = document.getElementById('tab-btn-' + id);
+      var panel = document.getElementById('tab-panel-' + id);
+      if (btn) btn.classList.add('active');
+      if (panel) panel.hidden = false;
+    }
+
+    /* ── configs switcher tab helpers ── */
+    function switchConfigTab(name) {
+      if (name === 'all') {
+        document.querySelectorAll('.config-panel').forEach(function(p) { p.style.display = ''; });
+      } else {
+        document.querySelectorAll('.config-panel').forEach(function(p) { p.style.display = 'none'; });
+        var activePanel = document.getElementById('cfg-panel-' + name);
+        if (activePanel) activePanel.style.display = '';
+      }
+
+      document.querySelectorAll('.config-tab-bar .tab-btn').forEach(function(b) { b.classList.remove('active'); });
+      var activeBtn = document.getElementById('cfg-tab-btn-' + name);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    function switchHomeTab(name) {
+      if (name === 'all') {
+        document.querySelectorAll('.home-panel').forEach(function(p) { p.style.display = ''; });
+      } else {
+        document.querySelectorAll('.home-panel').forEach(function(p) { p.style.display = 'none'; });
+        var activePanel = document.getElementById('home-panel-' + name);
+        if (activePanel) activePanel.style.display = '';
+      }
+
+      document.querySelectorAll('.home-tab-bar .tab-btn').forEach(function(b) { b.classList.remove('active'); });
+      var activeBtn = document.getElementById('home-tab-btn-' + name);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    /* ── installed packages filter ── */
+    function filterPkgs(input) {
+      var q = input.value.toLowerCase();
+      var shown = 0;
+      document.querySelectorAll('#pkg-grid .pkg-pill').forEach(function(pill) {
+        var match = (pill.dataset.name || '').includes(q);
+        pill.hidden = !match;
+        if (match) shown++;
+      });
+      var counter = document.getElementById('pkg-count');
+      if (counter) {
+        var total = document.querySelectorAll('#pkg-grid .pkg-pill').length;
+        counter.textContent = q ? shown + ' / ' + total + ' packages' : total + ' packages';
+      }
+    }
+  </script>
+</body>
+</html>

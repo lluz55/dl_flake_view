@@ -1,0 +1,12 @@
+pub mod flake;
+pub mod flake_html;
+pub mod frontend;
+pub mod health;
+pub mod host;
+pub mod installed_html;
+pub mod service_detail;
+pub mod service_logs;
+pub mod services;
+pub mod services_html;
+pub mod stats;
+pub mod stats_html;

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>nix_view Operations</title>
+  <link rel="stylesheet" href="/alternative.css">
+  <script src="/htmx.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <span class="brand-mark">NV</span>
+        <div>
+          <h1>nix_view</h1>
+          <p>Local NixOS service inventory</p>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <span class="host-chip" hx-get="/api/host" hx-trigger="load" hx-swap="innerHTML">...</span>
+        <div class="live-stats" hx-get="/api/stats/html" hx-trigger="load, every 10s" hx-swap="innerHTML">
+          <span class="loading">Loading stats...</span>
+        </div>
+        <span class="update-ts" id="last-updated"></span>
+      </div>
+    </header>
+
+    <nav class="workspace-tabs" aria-label="Dashboard sections">
+      <button class="workspace-tab active" onclick="switchDashboardTab('overview', this)">Overview</button>
+      <button class="workspace-tab" onclick="switchDashboardTab('services', this)">Services</button>
+      <button class="workspace-tab" onclick="switchDashboardTab('configs', this)">Configurations</button>
+      <button class="workspace-tab" onclick="switchDashboardTab('packages', this)">Packages</button>
+    </nav>
+
+    <main class="workspace">
+      <section id="tab-overview" class="tab-pane active">
+        <div class="summary-strip">
+          <article class="summary-tile">
+            <span class="summary-label">Flake path</span>
+            <strong class="summary-value summary-code" id="metric-flake-path">...</strong>
+          </article>
+          <article class="summary-tile">
+            <span class="summary-label">Revision history</span>
+            <strong class="summary-value" id="metric-flake-commits">-</strong>
+          </article>
+          <article class="summary-tile">
+            <span class="summary-label">Inputs</span>
+            <strong class="summary-value" id="metric-flake-inputs">-</strong>
+          </article>
+        </div>
+
+        <div class="split-layout">
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Metadata</h2>
+            </div>
+            <div id="overview-meta-dest">
+              <p class="loading">Loading flake metadata...</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Outputs</h2>
+            </div>
+            <div id="overview-outputs-dest">
+              <p class="loading">Loading flake outputs...</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section id="tab-services" class="tab-pane">
+        <section class="panel panel-full">
+          <div class="panel-heading panel-heading-row">
+            <div>
+              <h2>System services</h2>
+              <p class="panel-subtitle">Runtime state from systemd</p>
+            </div>
+            <div class="toolbar">
+              <input type="search" id="svc-search" placeholder="Filter services" oninput="filterRows()" autocomplete="off">
+              <div class="state-filters" role="group" aria-label="Service state">
+                <label><input type="radio" name="state" value="" checked onchange="reloadServices()"> All</label>
+                <label><input type="radio" name="state" value="active" onchange="reloadServices()"> Active</label>
+                <label><input type="radio" name="state" value="failed" onchange="reloadServices()"> Failed</label>
+                <label><input type="radio" name="state" value="inactive" onchange="reloadServices()"> Inactive</label>
+              </div>
+              <label class="filter"><input type="checkbox" id="show-inactive" name="inactive" onchange="reloadServices()"> Show inactive</label>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>State</th>
+                  <th>Sub-state</th>
+                  <th>Description</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="services-tbody" hx-get="/api/services/html" hx-trigger="load" hx-swap="innerHTML">
+                <tr><td colspan="5" class="loading">Loading services...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="tab-configs" class="tab-pane">
+        <section class="panel panel-full">
+          <div class="panel-heading">
+            <h2>NixOS and Home configurations</h2>
+          </div>
+          <div id="configs-detail-dest">
+            <p class="loading">Loading configuration data...</p>
+          </div>
+        </section>
+      </section>
+
+      <section id="tab-packages" class="tab-pane">
+        <section class="panel panel-full">
+          <div class="panel-heading">
+            <h2>Installed packages</h2>
+          </div>
+          <div id="installed-wrap" hx-get="/api/installed/html" hx-trigger="load" hx-swap="innerHTML">
+            <p class="loading">Loading packages...</p>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="closeSidebar()"></div>
+  <aside id="sidebar" class="sidebar" aria-label="Details panel">
+    <div class="sidebar-header">
+      <h3 id="sidebar-title">Details</h3>
+      <button class="close-btn" type="button" onclick="closeSidebar()" aria-label="Close details">&times;</button>
+    </div>
+    <div id="sidebar-content" class="sidebar-content">
+      <p class="text-muted">Select a row to inspect details.</p>
+    </div>
+  </aside>
+
+  <div id="flake-info" hidden hx-get="/api/flake/html" hx-trigger="load" hx-swap="innerHTML"></div>
+
+  <script>
+    function switchDashboardTab(tabId, btn) {
+      document.querySelectorAll('.workspace-tab').forEach(item => item.classList.remove('active'));
+      btn.classList.add('active');
+
+      document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+      const activePane = document.getElementById('tab-' + tabId);
+      if (activePane) activePane.classList.add('active');
+    }
+
+    function getStateFilter() {
+      const checked = document.querySelector('input[name="state"]:checked');
+      return checked ? checked.value : '';
+    }
+
+    function reloadServices() {
+      const inactive = document.getElementById('show-inactive').checked;
+      const state = getStateFilter();
+      let url = '/api/services/html?';
+      if (inactive) url += 'inactive=1&';
+      if (state) url += 'state=' + encodeURIComponent(state) + '&';
+      htmx.ajax('GET', url, { target: document.getElementById('services-tbody'), swap: 'innerHTML' });
+    }
+
+    function filterRows() {
+      const q = document.getElementById('svc-search').value.toLowerCase();
+      document.querySelectorAll('#services-tbody tr.svc-row').forEach(row => {
+        const name = row.dataset.name || '';
+        row.style.display = name.includes(q) ? '' : 'none';
+      });
+    }
+
+    function openSidebar(title) {
+      document.getElementById('sidebar-title').textContent = title;
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+    }
+
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebar-backdrop').classList.remove('open');
+      document.getElementById('sidebar-content').innerHTML = '<p class="text-muted">Select a row to inspect details.</p>';
+    }
+
+    function openConfigListSidebar(configName, typeId, label) {
+      const hiddenDiv = document.getElementById('list-' + configName + '-' + typeId);
+      if (!hiddenDiv) return;
+
+      document.getElementById('sidebar-title').textContent = configName + ' / ' + label;
+      document.getElementById('sidebar-content').innerHTML = `
+        <div class="sidebar-list-filter">
+          <input type="search" placeholder="Filter list" oninput="filterSidebarList(this)" autocomplete="off">
+        </div>
+        <div class="sidebar-list-pills">${hiddenDiv.innerHTML}</div>
+      `;
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('open');
+      setTimeout(() => {
+        const input = document.querySelector('.sidebar-list-filter input');
+        if (input) input.focus();
+      }, 100);
+    }
+
+    function filterSidebarList(input) {
+      const q = input.value.toLowerCase();
+      document.querySelectorAll('.sidebar-list-pills .pkg-inline').forEach(pill => {
+        pill.style.display = pill.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    }
+
+    function distributeFlakeInfo() {
+      const flakeInfo = document.getElementById('flake-info');
+      if (!flakeInfo) return;
+
+      const meta = flakeInfo.querySelector('.flake-metadata');
+      const metaDest = document.getElementById('overview-meta-dest');
+      if (meta && metaDest) {
+        metaDest.innerHTML = '';
+        metaDest.appendChild(meta);
+
+        const pathEl = meta.querySelector('code');
+        if (pathEl && document.getElementById('metric-flake-path')) {
+          document.getElementById('metric-flake-path').textContent = pathEl.textContent;
+        }
+
+        const dls = meta.querySelectorAll('.meta-dl dt');
+        let commitsVal = '-';
+        dls.forEach(dt => {
+          if (dt.textContent.includes('Commits') || dt.textContent.includes('Revision')) {
+            const dd = dt.nextElementSibling;
+            if (dd && dd.tagName === 'DD') commitsVal = dd.textContent.trim();
+          }
+        });
+        document.getElementById('metric-flake-commits').textContent = commitsVal;
+
+        const inputs = meta.querySelectorAll('.input-pill');
+        if (inputs.length > 0) document.getElementById('metric-flake-inputs').textContent = inputs.length + ' inputs';
+      } else if (metaDest) {
+        const errorEl = flakeInfo.querySelector('.error');
+        if (errorEl) metaDest.innerHTML = `<span class="text-danger">${errorEl.innerHTML}</span>`;
+      }
+
+      const outputs = flakeInfo.querySelector('.flake-outputs');
+      const outputsDest = document.getElementById('overview-outputs-dest');
+      if (outputs && outputsDest) {
+        outputsDest.innerHTML = '';
+        outputsDest.appendChild(outputs);
+      } else if (outputsDest) {
+        outputsDest.innerHTML = '<span class="text-muted">No outputs declared in flake.</span>';
+      }
+
+      const configsDest = document.getElementById('configs-detail-dest');
+      if (configsDest) {
+        configsDest.innerHTML = '';
+        const sections = [
+          flakeInfo.querySelector('.flake-nixos-configs'),
+          flakeInfo.querySelector('.flake-home-configs'),
+          flakeInfo.querySelector('.flake-darwin-configs')
+        ].filter(Boolean);
+
+        if (sections.length > 0) {
+          sections.forEach(section => configsDest.appendChild(section));
+        } else {
+          configsDest.innerHTML = '<span class="text-muted">No configurations declared in flake.</span>';
+        }
+      }
+    }
+
+    document.body.addEventListener('htmx:afterSwap', function(e) {
+      if (e.detail.target.id === 'services-tbody') {
+        filterRows();
+        const el = document.getElementById('last-updated');
+        if (el) el.textContent = 'updated ' + new Date().toLocaleTimeString();
+      }
+
+      if (e.detail.target.id === 'flake-info') {
+        distributeFlakeInfo();
+      }
+    });
+
+    setInterval(function() {
+      const sidebar = document.getElementById('sidebar');
+      if (!sidebar || !sidebar.classList.contains('open')) reloadServices();
+    }, 5000);
+
+    function switchTab(id) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.hidden = true);
+      const btn = document.getElementById('tab-btn-' + id);
+      const panel = document.getElementById('tab-panel-' + id);
+      if (btn) btn.classList.add('active');
+      if (panel) panel.hidden = false;
+    }
+
+    function switchConfigTab(name) {
+      if (name === 'all') {
+        document.querySelectorAll('.config-panel').forEach(p => p.style.display = '');
+      } else {
+        document.querySelectorAll('.config-panel').forEach(p => p.style.display = 'none');
+        const activePanel = document.getElementById('cfg-panel-' + name);
+        if (activePanel) activePanel.style.display = '';
+      }
+
+      document.querySelectorAll('.config-tab-bar .tab-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('cfg-tab-btn-' + name);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    function switchHomeTab(name) {
+      if (name === 'all') {
+        document.querySelectorAll('.home-panel').forEach(p => p.style.display = '');
+      } else {
+        document.querySelectorAll('.home-panel').forEach(p => p.style.display = 'none');
+        const activePanel = document.getElementById('home-panel-' + name);
+        if (activePanel) activePanel.style.display = '';
+      }
+
+      document.querySelectorAll('.home-tab-bar .tab-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('home-tab-btn-' + name);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    function filterPkgs(input) {
+      const q = input.value.toLowerCase();
+      let shown = 0;
+      document.querySelectorAll('#pkg-grid .pkg-pill').forEach(pill => {
+        const match = (pill.dataset.name || '').includes(q);
+        pill.hidden = !match;
+        if (match) shown++;
+      });
+      const counter = document.getElementById('pkg-count');
+      if (counter) {
+        const total = document.querySelectorAll('#pkg-grid .pkg-pill').length;
+        counter.textContent = q ? shown + ' / ' + total + ' packages' : total + ' packages';
+      }
+    }
+  </script>
+</body>
+</html>
