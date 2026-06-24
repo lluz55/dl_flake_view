@@ -1173,17 +1173,3 @@ td {
     width: 100vw;
   }
 }
-
-/* Theme switch link */
-.theme-switch-link {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  text-decoration: none;
-  padding: 0.25rem 0;
-  transition: color 0.15s ease;
-}
-
-.theme-switch-link:hover {
-  color: var(--text-secondary);
-  text-decoration: underline;
-}

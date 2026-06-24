@@ -6,11 +6,28 @@ mod state;
 mod systemd;
 
 use axum::{routing::get, Router};
-use std::net::SocketAddr;
+use std::{net::SocketAddr, path::Path};
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use state::AppState;
+
+fn normalize_flake_path(raw: String) -> String {
+    let path = raw.trim().to_owned();
+    if Path::new(&path).exists() {
+        return path;
+    }
+
+    let trimmed = path
+        .trim_end_matches(|c| matches!(c, ']' | ')' | '}' | ',' | ';'))
+        .to_owned();
+    if trimmed != path && Path::new(&trimmed).exists() {
+        tracing::warn!("Normalized flake path from '{path}' to '{trimmed}'");
+        return trimmed;
+    }
+
+    path
+}
 
 fn parse_args() -> (u16, String) {
     let mut port: u16 = std::env::var("NIX_VIEW_PORT")
@@ -62,7 +79,7 @@ fn parse_args() -> (u16, String) {
         }
         i += 1;
     }
-    (port, flake)
+    (port, normalize_flake_path(flake))
 }
 
 #[tokio::main]
@@ -123,4 +140,27 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_flake_path;
+
+    #[test]
+    fn keeps_existing_path() {
+        assert_eq!(normalize_flake_path(".".to_string()), ".");
+    }
+
+    #[test]
+    fn repairs_trailing_delimiter_when_candidate_exists() {
+        assert_eq!(normalize_flake_path("./]".to_string()), "./");
+    }
+
+    #[test]
+    fn keeps_invalid_path_for_clear_nix_error() {
+        assert_eq!(
+            normalize_flake_path("/definitely/missing/path]".to_string()),
+            "/definitely/missing/path]"
+        );
+    }
 }
